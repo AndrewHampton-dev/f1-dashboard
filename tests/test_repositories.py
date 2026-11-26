@@ -1,5 +1,5 @@
-from app.models import Driver, Constructor, Race, SessionResult, LapSummary
-from app.repositories import create_driver, get_driver_by_ref, get_race_result, get_constructor_standings, get_driver_standings
+from backend.models import Driver, Constructor, Race, SessionResult, LapSummary
+from backend.repositories import create_driver, get_driver_by_ref, get_race_result, get_constructor_standings, get_driver_standings
 from sqlalchemy.exc import IntegrityError, DataError, StatementError
 import pytest
 
@@ -178,13 +178,13 @@ def test_get_driver_standings_unknown_season_empty(World, db_session):
     assert get_driver_standings(db_session, 1999) == []
 
 
-# def test_get_constructor_standings(World, db_session):
-#    rows = get_constructor_standings(db_session, SEASON)
-#    assert [(r.position, r.team, r.points) for r in rows[:3]] == [
-#        (1, "Red Bull", 43),
-#        (2, "McLaren", 40),
-#        (3, "Ferrari", 33)
-#    ]
+def test_get_constructor_standings(World, db_session):
+    rows = get_constructor_standings(db_session, SEASON)
+    assert [(r.position, r.team, r.points) for r in rows[:3]] == [
+        (1, "Red Bull", 43),
+        (2, "McLaren", 40),
+        (3, "Ferrari", 33)
+    ]
 
 
 def test_get_constructor_standings_unknown_season_empty(World, db_session):
@@ -197,7 +197,7 @@ def test_database_is_empty_without_world_fixture(db_session):
 
 
 def test_debug(World, db_session):
-    from app.models import Driver, SessionResult
+    from backend.models import Driver, SessionResult
     rows = (
         db_session.query(
             Driver.full_name, SessionResult.race_id,

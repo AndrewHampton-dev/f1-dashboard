@@ -1,109 +1,81 @@
-import streamlit as st
-import pandas as pd
-from fastapi import FastAPI
-import fastf1
-from fastf1.ergast import Ergast
+import os
 from datetime import datetime
+
+import pandas as pd
+import requests
+import streamlit as st
+
 st.set_page_config(page_title="F1 Analytics", layout="wide")
 st.title("🏎️ Formula 1 Stats Dashboard")
 
-ergast = Ergast()
+DATABASE_URL = os.getenv("DATABASE_URL", "http://127.0.0.1:8000")
+
+
+@st.cache_data(ttl=300)
+def fetch_home(season: int) -> dict:
+    """Ask the API for everything this page shows, in one request.
+
+    Streamlit re-runs this whole script on every click. cache_data remembers the
+    result for 5 minutes per season, so most re-runs never call the API.
+    Errors are not cached, so a failed call is tried again on the next run.
+    """
+    response = requests.get(f"{DATABASE_URL}/home/{season}", timeout=10)
+    response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
+    return response.json()
+
+
 current_year = datetime.now().year
+season = int(st.sidebar.number_input(
+    "Season", min_value=1950, max_value=current_year, value=current_year, step=1))
+
+try:
+    data = fetch_home(season)
+except requests.HTTPError as err:
+    if err.response.status_code == 404:
+        st.info(f"No standings for {season} yet. Pick another season in the sidebar.")
+    else:
+        st.error(f"The API returned an error ({err.response.status_code}). "
+                 "Check the terminal running uvicorn for the traceback.")
+    st.stop()
+except requests.RequestException:
+    st.error(f"Can't reach the API at {DATABASE_URL}. "
+             "Start it with:  uvicorn backend.main:app --reload")
+    st.stop()
+
+constructors = data["constructor_summary"]
+drivers = data["driver_summary"]
+race = data["race_info"]
 
 st.subheader("Current Championships Standings")
 
-driver_df = ergast.get_driver_standings(current_year).content[0]
-
-constructor_df = ergast.get_constructor_standings(current_year).content[0]
-
-
-driver_df['fullName'] = driver_df['givenName'] + ' ' + driver_df['familyName']
-
-driver_df = driver_df[
-    ["position", "fullName", "points", "wins"]
-
-].rename(columns={
-    "position": "Position",
-    "fullName": "FullName",
-    "points": "Points",
-    "wins": "Wins"
-
-})
-
-constructor_df = constructor_df[
-    ["position", "constructorName", "points", "wins"]
-].rename(columns={
-    "position": "Position",
-    "constructorName": "Constructor",
-    "points": "Points",
-    "wins": "Wins"
-})
-
+# A positive delta shows green with an up arrow, a negative one red with a down
+# arrow. The leader's delta is their lead; challengers show how far behind they are.
 c1, c2, c3 = st.columns(3)
+c1.metric("Current Constructor Championship Leader",
+          constructors["leader_name"], constructors["leader_points_gap"])
+c2.metric("Closest Challenger",
+          constructors["second_challenger_name"], -constructors["second_challenger_points_gap"])
+c3.metric("Races Remaining", race["race_remaining"])
+if race["next_race"]:
+    next_date = f" ({race['next_race_date']})" if race["next_race_date"] else ""
+    c3.caption(f"Next: {race['next_race']}{next_date}")
+else:
+    c3.caption("Season complete")
 
-constructor_standings = [{"Position": constructor_df.iloc[0]["Position"], "Team": constructor_df.iloc[0]["Constructor"],
-                          "Points": constructor_df.iloc[0]["Points"], "Wins": constructor_df.iloc[0]["Wins"]},
-                         {"Position": constructor_df.iloc[1]["Position"], "Team": constructor_df.iloc[1]["Constructor"],
-                          "Points": constructor_df.iloc[1]["Points"],  "Wins": constructor_df.iloc[1]["Wins"]},
-                         {"Position": constructor_df.iloc[2]["Position"], "Team": constructor_df.iloc[2]["Constructor"],
-                          "Points": constructor_df.iloc[2]["Points"],  "Wins": constructor_df.iloc[2]["Wins"]},]
-
-col1, col2, col3 = st.columns(3)
-driver_standings = [
-    {
-        "Position": driver_df.iloc[0]["Position"],
-        "FullName": driver_df.iloc[0]["FullName"],
-        "Points": driver_df.iloc[0]["Points"],
-        "Wins": driver_df.iloc[0]["Wins"]
-    },
-    {
-        "Position": driver_df.iloc[1]["Position"],
-        "FullName": driver_df.iloc[1]["FullName"],
-        "Points": driver_df.iloc[1]["Points"],
-        "Wins": driver_df.iloc[1]["Wins"]
-    },
-    {
-        "Position": driver_df.iloc[2]["Position"],
-        "FullName": driver_df.iloc[2]["FullName"],
-        "Points": driver_df.iloc[2]["Points"],
-        "Wins": driver_df.iloc[2]["Wins"]
-    }
-]
-df = pd.DataFrame(driver_standings)
-
-cdf = pd.DataFrame(constructor_standings)
-
-remaining_races = fastf1.get_events_remaining(include_testing=False)
-num_remaining = len(remaining_races)
-
-dif = constructor_df.iloc[0]["Points"] - constructor_df.iloc[1]["Points"]
-
-num = str(dif)
-
-next_race = str(remaining_races.iloc[0]["Location"])
-
-c1, c2, c3 = st.columns(3)
-c1.metric("Current Constructor Championship Leader",  constructor_df.iloc[0]["Constructor"], num)
-c2.metric("Closest Challenger",  constructor_df.iloc[1]["Constructor"], "-" + num)
-c3.metric("Races Remaining", num_remaining, "Next: " + next_race)
-
-dif = driver_df.iloc[0]["Points"] - driver_df.iloc[1]["Points"]
-
-dif2 = driver_df.iloc[0]["Points"] - driver_df.iloc[2]["Points"]
-
-col1, col2, col3 = st.columns(3)
-
-num = str(dif)
-
-num2 = str(dif2)
-
-col1.metric("Current Driver's Championship Leader",  driver_df.iloc[0]["FullName"], num)
-col2.metric("Closest Challenger",  driver_df.iloc[1]["FullName"], "-" + num)
-col3.metric("Closest Challenger",  driver_df.iloc[2]["FullName"], "-" + num2)
-
+d1, d2, d3 = st.columns(3)
+d1.metric("Current Driver's Championship Leader",
+          drivers["leader_name"], drivers["leader_points_gap"])
+d2.metric("Closest Challenger",
+          drivers["second_challenger_name"], -drivers["second_challenger_points_gap"])
+d3.metric("Closest Challenger",
+          drivers["third_challenger_name"], -drivers["third_challenger_points_gap"])
 
 st.subheader("Constructor Championships Standings")
-st.dataframe(cdf, width="stretch", hide_index=True)
+constructor_df = pd.DataFrame(data["constructor_standings"]).rename(columns={
+    "position": "Position", "team": "Constructor", "points": "Points", "wins": "Wins"})
+st.dataframe(constructor_df, width="stretch", hide_index=True)
 
 st.subheader("Driver Championships Standings")
-st.dataframe(df, width="stretch", hide_index=True)
+driver_df = pd.DataFrame(data["driver_standings"]).rename(columns={
+    "position": "Position", "name": "Driver", "team": "Team", "points": "Points", "wins": "Wins"})
+st.dataframe(driver_df, width="stretch", hide_index=True)

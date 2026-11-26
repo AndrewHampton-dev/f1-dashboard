@@ -2,7 +2,7 @@ import streamlit as st
 import fastf1
 from fastf1 import plotting
 import pandas as pd
-from app.data_loader import *
+from backend.data_loader import *
 from matplotlib import pyplot as plt
 
 st.set_page_config(page_title="F1 Analytics", layout="wide")
@@ -17,13 +17,13 @@ fastf1.plotting.setup_mpl(
 seasons_list = get_available_seasons()
 
 
-seasons_sorted = sorted(seasons_list,reverse=True)
+seasons_sorted = sorted(seasons_list, reverse=True)
 
 selected_seasons = st.sidebar.multiselect(
-            "Select season", 
-            options=seasons_sorted,
-            max_selections=2,
-            select_all= False
+    "Select season",
+    options=seasons_sorted,
+    max_selections=2,
+    select_all=False
 )
 
 schedule_list = []
@@ -47,9 +47,9 @@ if not team_drivers:
 
 available_teams = sorted(list(team_drivers.keys()))
 selected_team = st.sidebar.selectbox(
-        "Select Team",
-        options=available_teams
-    )
+    "Select Team",
+    options=available_teams
+)
 
 drivers_for_team = team_drivers[selected_team]
 driver_full_names = {}
@@ -79,8 +79,6 @@ if st.sidebar.button("Show  Stats"):
             st.metric("Poles", stats["Poles"])
             st.metric("DNFs", stats["DNFs"])
             if stats["Avg_Grid"]:
-                  st.metric("Avg Grid Position", f"{stats['Avg_Grid']:.1f}")
+                st.metric("Avg Grid Position", f"{stats['Avg_Grid']:.1f}")
             if stats["Avg_Finish"]:
-                  st.metric("Avg Finish Position", f"{stats['Avg_Finish']:.1f}")
-
-
+                st.metric("Avg Finish Position", f"{stats['Avg_Finish']:.1f}")

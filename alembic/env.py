@@ -4,8 +4,8 @@ from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 
 from alembic import context
-from app.models import Base
-from app import models
+from backend.models import Base
+from backend import models
 import os
 
 # this is the Alembic Config object, which provides

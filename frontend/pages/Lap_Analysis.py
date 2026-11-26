@@ -2,11 +2,11 @@ from matplotlib import pyplot as plt
 import streamlit as st
 import fastf1
 import pandas as pd
-from app.data_loader import *
+from backend.data_loader import *
 from fastf1 import plotting
 import matplotlib
 from matplotlib.ticker import FuncFormatter
-from app.data_loader import *
+from backend.data_loader import *
 
 os.makedirs('fastf1_cache', exist_ok=True)
 ff1.Cache.enable_cache('fastf1_cache')

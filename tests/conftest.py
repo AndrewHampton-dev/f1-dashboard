@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
-from app.database import Base
+from backend.database import Base
 import os
 from dotenv import load_dotenv
 
