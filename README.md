@@ -110,10 +110,6 @@ Repository tests run against a real PostgreSQL test database (`TEST_DATABASE_URL
 - [ ] Deploy (PostgreSQL + API + dashboard)
 - [ ] Tire degradation / undercut-overcut strategy analysis writeup
 
-## 📊 A sample insight
-
-> *(Replace with one real finding from your data once written — e.g., "Across the 2025 season, the undercut gained an average of X seconds at street circuits but lost Y at high-deg tracks like Suzuka.")*
-
 📜 License
 
 MIT (see LICENSE)
