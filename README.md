@@ -71,12 +71,12 @@ FastF1 API ──► ingestion scripts ──► PostgreSQL ──► FastAPI �
 ```bash
 # 1. Clone and set up environment
 git clone https://github.com/AndrewHampton-dev/f1-dashboard.git
-cd F1-Project
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+cd f1-dashboard
+python -m venv .venv;.venv\Scripts\activate
 pip install -r requirements.txt
 
 # 2. Configure environmen
-cp .env.example .env        # or create .env manually
+# create.env
 # .env needs:
 #   DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/f1_db
 #   TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/f1_test
@@ -88,7 +88,7 @@ alembic upgrade head
 python -m app.ingest_race --season 2025
 
 # 5. Run the API
-uvicorn app.main:app --reload    # docs at http://localhost:8000/docs
+uvicorn backend.main:app --reload    # docs at http://localhost:8000/docs
 
 # 6. Run the dashboard (second terminal)
 streamlit run frontend/Home.py
@@ -109,10 +109,6 @@ Repository tests run against a real PostgreSQL test database (`TEST_DATABASE_URL
 - [ ] Migrate Streamlit pages from direct FastF1 calls to the FastAPI layer
 - [ ] Deploy (PostgreSQL + API + dashboard)
 - [ ] Tire degradation / undercut-overcut strategy analysis writeup
-
-## 📊 A sample insight
-
-> *(Replace with one real finding from your data once written — e.g., "Across the 2025 season, the undercut gained an average of X seconds at street circuits but lost Y at high-deg tracks like Suzuka.")*
 
 📜 License
 
