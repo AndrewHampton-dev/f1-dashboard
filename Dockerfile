@@ -18,7 +18,7 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY backend ./backend
 COPY frontend ./frontend
-COPY images ./images
+
 
 # Run as a normal user, not root. FastF1 keeps its download cache in /app/fastf1_cache
 # (the ingest scripts use the path relative to the working directory).

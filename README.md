@@ -12,10 +12,9 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 - **Season Comparison** — driver and constructor performance across a season
 - **Tire & Pit Strategy** — stint and pit stop analysis
 
-<!-- Add 2-3 screenshots to docs/images/ and uncomment:
-![Home page](docs/images/home.png)
-![Head-to-head](docs/images/h2h.png)
--->
+| Home | Tire & Pit Strategy |
+| --- | --- |
+| ![Home page](docs/images/home.png) | ![Tire strategy](docs/images/strategy.png) | ![Lap Analysis](docs/images/lap.png) |
 
 ## 🛠️ Tech Stack
 
