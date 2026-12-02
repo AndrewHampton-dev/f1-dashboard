@@ -68,7 +68,7 @@ FastF1 API ──► ingestion scripts ──► PostgreSQL ──► FastAPI �
 
 ## 🚀 Getting Started
 
-```bash
+```Windows-Powershell
 # 1. Clone and set up environment
 git clone https://github.com/AndrewHampton-dev/f1-dashboard.git
 cd f1-dashboard
@@ -82,10 +82,11 @@ pip install -r requirements.txt
 #   TEST_DATABASE_URL=postgresql+psycopg2://user:pass@localhost:5432/f1_test
 
 # 3. Create schema
+alembic revision --autogenerate -m "Initial schema"
 alembic upgrade head
 
 # 4. Load data (one-off; adjust season as needed)
-python -m app.ingest_race --season 2025
+1..23 | ForEach-Object { python -m backend.ingest_race 2026 $_ }
 
 # 5. Run the API
 uvicorn backend.main:app --reload    # docs at http://localhost:8000/docs
@@ -96,8 +97,8 @@ streamlit run frontend/Home.py
 
 ## 🧪 Testing
 
-```bash
-pytest tests/ -v
+```PowerShell
+pytest
 ```
 
 Repository tests run against a real PostgreSQL test database (`TEST_DATABASE_URL`), with each test wrapped in a transaction rollback for isolation. The suite covers driver creation/constraints, race results, and championship standings arithmetic.
