@@ -14,7 +14,7 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 
 | Home | Tire & Pit Strategy |
 | --- | --- |
-| ![Home page](docs/images/home.png) | ![Tire strategy](docs/images/strategy.png) | ![Lap Analysis](docs/images/lap.png) |
+| ![Home page](docs/images/home.png) | ![Tire strategy](docs/images/strategy.png) |
 
 ## 🛠️ Tech Stack
 
