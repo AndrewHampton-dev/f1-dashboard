@@ -7,7 +7,7 @@ SEASON = 2025
 
 # ---Mock Data----------------------------------------------------------------------------
 DRIVERS = [
-    {"driver_ref": "norris", "code": "NOR", "number": "4",
+    {"driver_ref": "norris", "code": "NOR", "number": 4,
      "full_name": "Lando Norris", "nationality": "British"},
     {"driver_ref": "verstappen", "code": "VER", "number": 1,
      "full_name": "Max Verstappen", "nationality": "Dutch"},
@@ -194,20 +194,3 @@ def test_get_constructor_standings_unknown_season_empty(World, db_session):
 def test_database_is_empty_without_world_fixture(db_session):
     """Proves the rollback works"""
     assert get_driver_by_ref(db_session, "norris") is None
-
-
-def test_debug(World, db_session):
-    from backend.models import Driver, SessionResult
-    rows = (
-        db_session.query(
-            Driver.full_name, SessionResult.race_id,
-            SessionResult.session_type, SessionResult.position_finished,
-            SessionResult.points_scored,
-        )
-        .join(SessionResult, SessionResult.driver_id == Driver.id)
-        .filter(Driver.full_name == "Max Verstappen")
-        .all()
-
-    )
-    for r in rows:
-        print(r)

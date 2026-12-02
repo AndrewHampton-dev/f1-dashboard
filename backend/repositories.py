@@ -51,7 +51,7 @@ def get_constructor_standings(db: Session, season: int) -> list[ConstructorStand
         ConstructorStandingRow(
             position=i + 1,
             team=r.team,
-            points=int(r.points or 0),
+            points=float(r.points or 0),
             wins=r.wins,
         )
         for i, r in enumerate(rows)
@@ -99,6 +99,6 @@ def get_driver_standings(db: Session, season: int):
     )
     return [
         DriverStandingRow(position=i + 1, name=r.name, team=r.team,
-                          points=int(r.points or 0), wins=r.wins)
+                          points=float(r.points or 0), wins=r.wins)
         for i, r in enumerate(rows)
     ]

@@ -1,7 +1,7 @@
 """add session_type to results and laps
 
 Revision ID: dff44458766d
-Revises: 6c79559a991c
+Revises: 3f8c1a7d2b94
 Create Date: 2026-11-25 08:49:36.648591
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = 'dff44458766d'
-down_revision: Union[str, Sequence[str], None] = '6c79559a991c'
+down_revision: Union[str, Sequence[str], None] = '3f8c1a7d2b94'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

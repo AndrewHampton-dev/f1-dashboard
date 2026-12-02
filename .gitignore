@@ -5,3 +5,5 @@ fastf1_cache/
 *.egg-info/
 __pycache__/
 .pytest_cache
+fastf1_cache_backup
+*.dump

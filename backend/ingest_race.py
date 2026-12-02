@@ -46,6 +46,35 @@ def _clean_driver_ref(value):
     return None if text.lower() in ("", "nan", "none") else text
 
 
+def _clean_classified_position(value):
+    """FastF1's official classification for one driver, as text: a number when he was
+    classified ("17"), otherwise "R" retired, "N" not classified, "D" disqualified,
+    "E" excluded, "W" withdrawn (this is also what a did-not-start gets) or "F" failed
+    to qualify. Returns None when FastF1 gave nothing."""
+    if value is None or pd.isna(value):
+        return None
+    text = str(value).strip()
+    if text.lower() in ("", "nan", "none"):
+        return None
+    try:
+        return str(int(float(text)))  # "17.0" -> "17"
+    except ValueError:
+        return text  # the letter codes
+
+
+def _to_int_or_none(value):
+    """to_int, but also accepts None (a column FastF1 didn't provide)."""
+    return None if value is None else to_int(value)
+
+
+def _clean_bool(value):
+    """True / False, or None when FastF1 gave nothing (NaN). FastF1 reports FreshTyre as a
+    bool, but it can be NaN when it doesn't know, and NaN must not be stored as True."""
+    if value is None or pd.isna(value):
+        return None
+    return bool(value)
+
+
 def upsert_drivers_and_teams(db, results_df):
     driver_ids, team_ids = {}, {}
 
@@ -128,20 +157,28 @@ def ingest_results(db, session, race_id, driver_ids, team_ids, *, session_type):
                 "points_scored": 0.0 if pd.isna(r.Points) else float(r.Points),
                 # The column is NOT NULL, so a missing status is stored as "".
                 "status": "" if pd.isna(r.Status) else str(r.Status),
+                # The official classification: a number, or R / N / D / E / W / F.
+                # It tells a real finish from a not-classified one (see head_to_head.py).
+                "classified_position": _clean_classified_position(r.ClassifiedPosition),
             })
     bulk_upsert(
         db, SessionResult, rows,
         conflict_cols=["driver_id", "race_id", "session_type"],
-        update_cols=["team_id", "grid_position", "position_finished", "points_scored", "status"],
+        update_cols=["team_id", "grid_position", "position_finished", "points_scored", "status",
+                     "classified_position"],
     )
 
 
 def ingest_laps(db, session, race_id, driver_ids, *, session_type):
+    """Store every lap of one session, including laps with no lap time.
+
+    Untimed laps (the opening lap, laps cut short by a red flag...) are kept because the
+    tyre page counts laps per stint and needs them; their lap_time_ms is NULL, and the
+    lap analysis queries leave them out.
+    """
     _check_session_type(session_type)
     rows = []
     for lap in session.laps.itertuples():
-        if pd.isna(lap.LapTime):
-            continue
         rows.append(
             {
                 "driver_id": driver_ids[lap.Driver],
@@ -153,6 +190,13 @@ def ingest_laps(db, session, race_id, driver_ids, *, session_type):
                 "sector2_time_ms": to_ms(lap.Sector2Time),
                 "sector3_time_ms": to_ms(lap.Sector3Time),
                 "tire_compound": None if pd.isna(lap.Compound) else lap.Compound,
+                # Tyres and pit stops. getattr(..., None): a column FastF1 doesn't have for
+                # some old session gives NULL instead of crashing the whole load.
+                "stint": _to_int_or_none(getattr(lap, "Stint", None)),
+                "tire_life": _to_int_or_none(getattr(lap, "TyreLife", None)),
+                "fresh_tire": _clean_bool(getattr(lap, "FreshTyre", None)),
+                "pit_in_time_ms": to_ms(getattr(lap, "PitInTime", None)),
+                "pit_out_time_ms": to_ms(getattr(lap, "PitOutTime", None)),
             }
         )
     # Batching because while Lap data is ~1200 rows/races, the seasons can get big
@@ -161,15 +205,18 @@ def ingest_laps(db, session, race_id, driver_ids, *, session_type):
             db, LapSummary, rows[i:i + LAP_BATCH],
             conflict_cols=["driver_id", "race_id", "session_type", "lap_number"],
             update_cols=["lap_time_ms", "sector1_time_ms", "sector2_time_ms",
-                         "sector3_time_ms", "tire_compound"],
+                         "sector3_time_ms", "tire_compound",
+                         "stint", "tire_life", "fresh_tire", "pit_in_time_ms", "pit_out_time_ms"],
         )
 
 
-def ingest_weekend(db, year, round_num):
+def ingest_weekend(db, year, round_num, *, with_laps=True):
     """Load Qualifying, the Sprint (if the weekend has one) and the Race.
 
     Flushes but does not commit. Returns the session types that were stored.
     A session with no results yet (not run, or not published) is skipped.
+    with_laps=False stores the results only: much quicker, for refreshing a column
+    on rounds that are already loaded (see backfill_classified_position.py).
     """
     event = ff1.get_event(year, round_num)
     identifiers = ["Q", "R"]
@@ -181,8 +228,8 @@ def ingest_weekend(db, year, round_num):
     for identifier in identifiers:
         session_type = SESSION_TYPES[identifier]
         session = ff1.get_session(year, round_num, identifier)
-        session.load(laps=session_type in LAP_SESSION_TYPES,
-                     telemetry=False, weather=False, messages=False)
+        wants_laps = with_laps and session_type in LAP_SESSION_TYPES
+        session.load(laps=wants_laps, telemetry=False, weather=False, messages=False)
         if session.results.empty:
             print(f"Skipping {session_type}: no results available yet")
             continue
@@ -191,7 +238,7 @@ def ingest_weekend(db, year, round_num):
             race_id = upsert_race(db, session, year, round_num)
         driver_ids, team_ids = upsert_drivers_and_teams(db, session.results)
         ingest_results(db, session, race_id, driver_ids, team_ids, session_type=session_type)
-        if session_type in LAP_SESSION_TYPES:
+        if wants_laps:
             try:
                 ingest_laps(db, session, race_id, driver_ids, session_type=session_type)
             except DataNotLoadedError:

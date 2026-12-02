@@ -1,3 +1,8 @@
+"""Logic that combines several repository calls into what an endpoint returns.
+
+Repositories fetch one thing from the database. Services put those pieces
+together (here: the home page's summaries and race info).
+"""
 from datetime import date, datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -8,6 +13,12 @@ from backend.schemas import HomeDashResponse, LeaderChallengerSummary, RaceInfoS
 
 
 def get_race_info(db: Session, season: int, today: date | None = None) -> RaceInfoSummary:
+    """How many races are left, and which one is next.
+
+    A race counts as "remaining" while its event_date is today or later, so race
+    day itself still counts. Races with no event_date are ignored; run
+    load_schedule first. event_date is a UTC date, so `today` is too.
+    """
     if today is None:
         today = datetime.now(timezone.utc).date()
 
@@ -20,7 +31,12 @@ def get_race_info(db: Session, season: int, today: date | None = None) -> RaceIn
     )
 
 
-def _leader_challenger_summary(entries: list[tuple[str, int]]) -> LeaderChallengerSummary:
+def _leader_challenger_summary(entries: list[tuple[str, float]]) -> LeaderChallengerSummary:
+    """entries = [(name, points), ...] already sorted best first, at least 3 long.
+
+    Every gap is measured from the leader, so the leader's own gap is their
+    lead over second place.
+    """
     (first, first_pts), (second, second_pts), (third, third_pts) = entries[:3]
     return LeaderChallengerSummary(
         leader_name=first,
@@ -36,6 +52,7 @@ def _leader_challenger_summary(entries: list[tuple[str, int]]) -> LeaderChalleng
 
 
 def get_home_summary(db: Session, season: int, today: date | None = None) -> HomeDashResponse | None:
+    """Everything the home page shows. None if there aren't 3+ drivers and teams yet."""
     drivers = get_driver_standings(db, season)
     constructors = get_constructor_standings(db, season)
     if len(drivers) < 3 or len(constructors) < 3:
@@ -43,7 +60,7 @@ def get_home_summary(db: Session, season: int, today: date | None = None) -> Hom
 
     return HomeDashResponse(
         constructor_summary=_leader_challenger_summary(
-            [(row.team, int(row.points)) for row in constructors]
+            [(row.team, row.points) for row in constructors]
         ),
         driver_summary=_leader_challenger_summary(
             [(row.name, row.points) for row in drivers]

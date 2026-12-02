@@ -139,8 +139,7 @@ def test_stats_averages_are_none_without_classified_finishes(db_session):
 
 
 CLASSIFIED_STATUSES = ["Finished", "finished", "Lapped", "+1 Lap", "+2 Laps", "+10 Laps"]
-DNF_STATUSES = ["Retired", "Accident", "Collision", "Engine", "Gearbox", "Disqualified",
-                "Did not start", "Withdrew"]
+DNF_STATUSES = ["Retired", "Accident", "Collision", "Engine", "Gearbox", "Disqualified", "Withdrew"]
 
 
 def test_which_statuses_count_as_a_dnf(db_session):
@@ -160,6 +159,78 @@ def test_which_statuses_count_as_a_dnf(db_session):
 
     assert stats.races == len(CLASSIFIED_STATUSES) + len(DNF_STATUSES)
     assert stats.dnfs == len(DNF_STATUSES)
+
+
+def test_did_not_start_is_not_a_dnf_and_not_a_start(db_session):
+    """A "Did not start" row is a race he was entered in, but he never raced: it is not a
+    DNF, and the grid slot the data gives him is not a start. Hand-calculated:
+      R1 grid 10, P8, Finished       -> a finish from a real start
+      R2 grid 22, "Did not start"    -> not a DNF, grid 22 left out, no finish
+      R3 grid 12, P20, Engine        -> the only DNF
+      R4 grid 5, "did not start"     -> lower case counts the same
+    races 4, DNFs 1, avg grid (10 + 12) / 2 = 11.0 (not 12.25), avg finish 8.0
+    """
+    team = Constructor(name="DNS Team")
+    driver = Driver(driver_ref="skipper", code="SKP", number=97,
+                    full_name="Sam Skipper", nationality="x")
+    db_session.add_all([team, driver])
+    db_session.flush()
+    rows = [(1, 10, 8, "Finished"), (2, 22, 22, "Did not start"),
+            (3, 12, 20, "Engine"), (4, 5, 22, "did not start")]
+    for round_num, grid, finish, status in rows:
+        race = Race(season=2034, round_num=round_num, race_name=f"R{round_num}", circuit_name="x")
+        db_session.add(race)
+        db_session.flush()
+        add_result(db_session, driver, race, team, grid=grid, finish=finish, status=status)
+    db_session.flush()
+
+    stats = get_driver_season_stats(db_session, 2034, "skipper")
+
+    assert stats.races == 4  # entries, including the two he did not start
+    assert stats.dnfs == 1
+    assert stats.avg_grid == pytest.approx(11.0)
+    assert stats.avg_finish == pytest.approx(8.0)
+
+
+# Albon's 2026 Race rows as stored in the database: (round, grid, finish, status, points).
+# Official record: 6 DNFs (Canada, Britain, Netherlands, Azerbaijan, Bahrain, Singapore),
+# 2 did-not-starts (China, Las Vegas), 5 points (Miami 1 + Monaco 4).
+ALBON_2026 = [
+    (1, 15, 12, "Lapped", 0), (2, 22, 22, "Did not start", 0), (3, 17, 20, "Lapped", 0),
+    (4, 15, 10, "Finished", 1), (5, 18, 21, "Retired", 0), (6, 11, 8, "Finished", 4),
+    (7, 18, 18, "Lapped", 0), (8, 18, 17, "Lapped", 0), (9, 16, 21, "Retired", 0),
+    (10, 15, 15, "Finished", 0), (11, 19, 17, "Lapped", 0), (12, 16, 17, "Retired", 0),
+    (13, 20, 17, "Lapped", 0), (14, 16, 15, "Lapped", 0), (15, 12, 20, "Retired", 0),
+    (16, 18, 21, "Retired", 0), (17, 16, 18, "Retired", 0), (18, 17, 17, "Lapped", 0),
+    (19, 16, 11, "Finished", 0), (20, 9, 15, "Lapped", 0), (21, 14, 22, "Did not start", 0),
+]
+
+
+def test_albon_2026_real_rows(db_session):
+    team = Constructor(name="Williams")
+    driver = Driver(driver_ref="albon", code="ALB", number=23,
+                    full_name="Alexander Albon", nationality="Thai")
+    db_session.add_all([team, driver])
+    db_session.flush()
+    for round_num, grid, finish, status, points in ALBON_2026:
+        race = Race(season=2026, round_num=round_num, race_name=f"R{round_num}", circuit_name="x")
+        db_session.add(race)
+        db_session.flush()
+        add_result(db_session, driver, race, team, grid=grid,
+                   finish=finish, points=float(points), status=status)
+    db_session.flush()
+
+    stats = get_driver_season_stats(db_session, 2026, "albon")
+
+    assert stats.races == 21
+    assert stats.points == 5.0
+    assert stats.dnfs == 6
+    # Race grid over the 19 races he started: 302 / 19. (Over all 21 rows it would be
+    # 338 / 21 = 16.1, which wrongly counts the two grid slots of races he never started.
+    # And 16.43 is his average QUALIFYING position, a different number.)
+    assert stats.avg_grid == pytest.approx(302 / 19)
+    # avg_finish isn't asserted here: the official result lists Barcelona (round 7) as NC,
+    # but it is stored as "Lapped" in P18, so nothing in these columns can tell it apart.
 
 
 # --- seasons and teams ---------------------------------------------------------

@@ -1,7 +1,7 @@
 """Load a season's race calendar from FastF1 into dim_races.
 
 Run from the project root:
-    python -m app.load_schedule 2026
+    python -m backend.Load_Schedule 2026
 
 Safe to re-run: existing races are updated in place (same id, so results that
 point at them stay linked) and missing ones are inserted.

@@ -145,3 +145,23 @@ def test_home_summary_none_with_fewer_than_three_drivers(season, db_session):
     db_session.flush()
 
     assert get_home_summary(db_session, 2030) is None
+
+
+# --- half points -------------------------------------------------------------
+
+
+# Two point sets, chosen so that every one of the six fields has a fractional value
+# in at least one of them (a whole-number float like 5.0 would pass an `int` field).
+@pytest.mark.parametrize("entries, expected", [
+    # leader, leader gap, 2nd, 2nd gap, 3rd, 3rd gap
+    ([("A", 12.5), ("B", 9.0), ("C", 7.5)], (12.5, 3.5, 9.0, 3.5, 7.5, 5.0)),
+    ([("A", 10.0), ("B", 7.5), ("C", 4.5)], (10.0, 2.5, 7.5, 2.5, 4.5, 5.5)),
+])
+def test_leader_challenger_summary_keeps_half_points(entries, expected):
+    from backend.services import _leader_challenger_summary
+
+    s = _leader_challenger_summary(entries)
+
+    assert (s.leader_points, s.leader_points_gap,
+            s.second_challenger_points, s.second_challenger_points_gap,
+            s.third_challenger_points, s.third_challenger_points_gap) == expected

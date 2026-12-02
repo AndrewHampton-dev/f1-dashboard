@@ -7,11 +7,11 @@ st.set_page_config(page_title="F1 Head-to-Head", layout="wide")
 
 # Where the FastAPI server is running. Set the API_URL environment variable to
 # point somewhere else.
-DATABASE_URL = os.getenv("DATABASE_URL", "http://127.0.0.1:8000")
+API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
 def api_get(path: str, **params):
-    response = requests.get(f"{DATABASE_URL}{path}", params=params, timeout=10)
+    response = requests.get(f"{API_URL}{path}", params=params, timeout=10)
     response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
     return response.json()
 
@@ -46,7 +46,7 @@ def stop_with_error(err: requests.RequestException, not_found_message: str | Non
             st.error(f"The API returned an error ({err.response.status_code}). "
                      "Check the terminal running uvicorn for the traceback.")
     else:
-        st.error(f"Can't reach the API at {DATABASE_URL}. "
+        st.error(f"Can't reach the API at {API_URL}. "
                  "Start it with:  uvicorn backend.main:app --reload")
     st.stop()
 
@@ -69,7 +69,13 @@ def show_driver(column, stats: dict, which: str):
         st.metric("Wins", get("wins"))
         st.metric("Poles", get("poles"))
         st.metric("DNFs", get("dnf"))
-        st.metric("Avg Grid Position", one_decimal(get("avg_grid_position")))
+        st.metric("Avg Qualifying Position", one_decimal(get("avg_qualifying_position")),
+                  help="Average qualifying result over every qualifying session he has a position in, "
+                       "including rounds where he then did not start the race. This is not the "
+                       "starting grid, which can change after penalties.")
+        st.metric("Avg Grid Position", one_decimal(get("avg_grid_position")),
+                  help="Average Race starting slot over the races he started (penalties applied, "
+                       "pit-lane starts left out).")
         st.metric("Avg Finish Position", one_decimal(get("avg_finish_position")))
 
 

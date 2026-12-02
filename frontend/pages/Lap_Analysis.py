@@ -1,264 +1,346 @@
-from matplotlib import pyplot as plt
-import streamlit as st
-import fastf1
+import os
+
+import altair as alt
 import pandas as pd
-from backend.data_loader import *
-from fastf1 import plotting
-import matplotlib
-from matplotlib.ticker import FuncFormatter
-from backend.data_loader import *
+import requests
+import streamlit as st
 
-os.makedirs('fastf1_cache', exist_ok=True)
-ff1.Cache.enable_cache('fastf1_cache')
+st.set_page_config(page_title="F1 Lap & Sector Analysis", layout="wide")
 
-matplotlib.use('Agg')
+# Where the FastAPI server is running. Set the API_URL environment variable to
+# point somewhere else.
+API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
-st.set_page_config(page_title="F1 Analytics", layout="wide")
+def api_get(path: str, **params):
+    response = requests.get(f"{API_URL}{path}", params=params, timeout=10)
+    response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
+    return response.json()
+
+
+# Streamlit re-runs this whole script on every click. cache_data remembers each
+# answer for 5 minutes, so re-runs don't call the API again. Errors aren't cached.
+@st.cache_data(ttl=300)
+def fetch_seasons() -> list[int]:
+    return api_get("/seasons")
+
+
+@st.cache_data(ttl=300)
+def fetch_races(season: int) -> list[dict]:
+    return api_get(f"/seasons/{season}/races")
+
+
+@st.cache_data(ttl=300)
+def fetch_laps(season: int, round_num: int) -> dict:
+    # Every driver's laps in the race, in one call. Picking drivers and laps below
+    # filters this, so changing the selection doesn't call the API again.
+    return api_get(f"/seasons/{season}/races/{round_num}/laps")
+
+
+@st.cache_data(ttl=300)
+def fetch_sectors(season: int, round_num: int) -> dict:
+    return api_get(f"/seasons/{season}/races/{round_num}/sectors")
+
+
+def show_error(err: requests.RequestException):
+    """Show a friendly message for a failed API call."""
+    if isinstance(err, requests.HTTPError):
+        if err.response.status_code == 404:
+            try:
+                detail = err.response.json()["detail"]
+            except (ValueError, KeyError, TypeError):
+                detail = "Nothing found."
+            st.info(detail)
+        else:
+            st.error(f"The API returned an error ({err.response.status_code}). "
+                     "Check the terminal running uvicorn for the traceback.")
+    else:
+        st.error(f"Can't reach the API at {API_URL}. "
+                 "Start it with:  uvicorn backend.main:app --reload")
+
+
+def driver_label(driver: dict) -> str:
+    """"NOR - Lando Norris" (or just the name when there is no code)."""
+    return f"{driver['code']} - {driver['full_name']}" if driver["code"] else driver["full_name"]
+
+
+def short_name(driver: dict) -> str:
+    return driver["code"] or driver["full_name"]
+
+
+def format_lap_time(ms: float) -> str:
+    """92456 -> "1:32.456"."""
+    minutes, rest = divmod(round(ms), 60_000)
+    return f"{minutes}:{rest / 1000:06.3f}"
+
+
+def format_sector(ms: float) -> str:
+    """27123 -> "27.123" (seconds)."""
+    return f"{ms / 1000:.3f}"
+
+
+# The chart axis holds seconds; this turns a tick like 92.456 into "1:32.456".
+# (It runs in the browser, in Vega's expression language.)
+TIME_AXIS_LABEL = "floor(datum.value / 60) + ':' + format(datum.value % 60, '06.3f')"
+
+# --- chart colours -------------------------------------------------------------------
+# Eight line colours, in a fixed order (light and dark versions of the same eight hues).
+# The order matters: neighbours in this list are the pairs that stay easy to tell apart
+# for colour-blind readers, so never shuffle it. Checked with a palette validator.
+SERIES_COLORS = {
+    "light": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
+    "dark": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
+}
+MAX_DRIVERS = len(SERIES_COLORS["light"])  # a ninth line would need a colour that looks like another
+CHART_INK = {  # axis text, gridlines and the hover line
+    "light": {"text": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2"},
+    "dark": {"text": "#9c9c9c", "grid": "#303030", "axis": "#474747"},
+}
+
+
+def theme_mode() -> str:
+    """"dark" or "light", from the Streamlit theme. Falls back to light when it isn't known
+    (Streamlit can report nothing on the very first run; the next click fixes it)."""
+    try:
+        return "dark" if st.context.theme.type == "dark" else "light"
+    except Exception:
+        return "light"
+
+
+def assign_slots(selected: list[str], slots: dict[str, int]) -> dict[str, int]:
+    """Give each selected driver a colour slot, and remember it.
+
+    `slots` is what the page remembers from earlier: a colour for every driver picked so
+    far this session, selected or not. A driver keeps his colour while others are added or
+    removed, and gets it back if he is removed and picked again. A driver with no colour
+    yet (or whose colour a driver ahead of him in `selected` is using) gets the lowest
+    slot nobody selected is using. Returns the updated memory.
+    """
+    memory = dict(slots)
+    in_use: set[int] = set()
+    for ref in selected:
+        if memory.get(ref) in in_use or ref not in memory:
+            memory.pop(ref, None)  # needs a new slot, below
+        else:
+            in_use.add(memory[ref])
+    for ref in selected:
+        if ref not in memory:
+            memory[ref] = next(i for i in range(MAX_DRIVERS) if i not in in_use)
+            in_use.add(memory[ref])
+    return memory
+
+
+def laps_table(drivers: list[dict], lap_filter) -> pd.DataFrame:
+    """One row per lap for the given drivers, keeping the laps lap_filter says yes to."""
+    rows = []
+    for driver in drivers:
+        for lap in driver["laps"]:
+            if lap_filter(lap):
+                rows.append({
+                    "Driver": short_name(driver),
+                    "Lap": lap["lap_number"],
+                    "Seconds": lap["lap_time_ms"] / 1000,
+                    "Lap time": format_lap_time(lap["lap_time_ms"]),
+                    "Compound": lap["tire_compound"] or "—",
+                })
+    return pd.DataFrame(rows, columns=["Driver", "Lap", "Seconds", "Lap time", "Compound"])
+
+
+def lap_time_chart(table: pd.DataFrame, color_of: dict[str, str], mode: str) -> alt.LayerChart:
+    """Lap time against lap number, one line per driver. Faster laps are higher up.
+
+    color_of maps a driver's short name to his colour. Hovering a lap draws a vertical
+    line and lists every driver's time on that lap.
+    """
+    ink = CHART_INK[mode]
+    shown = set(table["Driver"])
+    names = [name for name in color_of if name in shown]  # drivers with something to plot
+
+    # One row per lap with a text column per driver ("1:32.456"), for the hover tooltip.
+    # The columns are called d0, d1, ... so a driver name can't break the field syntax.
+    wide = table.pivot(index="Lap", columns="Driver", values="Lap time").reindex(columns=names)
+    wide.columns = [f"d{i}" for i in range(len(names))]
+    wide = wide.fillna("—").reset_index()
+    tooltip = [alt.Tooltip("Lap:Q", title="Lap")] + [
+        alt.Tooltip(f"d{i}:N", title=name) for i, name in enumerate(names)
+    ]
+
+    hover = alt.selection_point(fields=["Lap"], nearest=True, on="pointerover",
+                                clear="pointerout", empty=False)
+    x = alt.X("Lap:Q", title="Lap number", scale=alt.Scale(zero=False, nice=False),
+              axis=alt.Axis(tickMinStep=1, format="d"))  # whole laps only, even when just one is plotted
+    y = alt.Y("Seconds:Q", title="Lap time (M:SS.mmm)", scale=alt.Scale(reverse=True, zero=False),
+              axis=alt.Axis(labelExpr=TIME_AXIS_LABEL))
+    color = alt.Color("Driver:N", title=None, sort=names,
+                      scale=alt.Scale(domain=names, range=[color_of[n] for n in names]),
+                      legend=alt.Legend(orient="top", symbolType="stroke", symbolStrokeWidth=3))
+
+    lines = alt.Chart(table).mark_line(strokeWidth=2, strokeJoin="round", strokeCap="round") \
+        .encode(x=x, y=y, color=color)
+    # 8px dots on every lap; the ones on the hovered lap grow.
+    dots = alt.Chart(table).mark_point(filled=True, opacity=1) \
+        .encode(x=x, y=y, color=color,
+                size=alt.condition(hover, alt.value(130), alt.value(50)))
+    # The hover line. It is invisible until the pointer is near a lap, then snaps to it.
+    rule = alt.Chart(wide).mark_rule(strokeWidth=1, color=ink["axis"]) \
+        .encode(x="Lap:Q", tooltip=tooltip,
+                opacity=alt.condition(hover, alt.value(1), alt.value(0))) \
+        .add_params(hover)
+
+    return (
+        (rule + lines + dots)
+        .properties(height=380)
+        .configure_axis(gridColor=ink["grid"], domainColor=ink["axis"], tickColor=ink["axis"],
+                        labelColor=ink["text"], titleColor=ink["text"], gridDash=[], gridWidth=1)
+        .configure_legend(labelColor=ink["text"])
+        .configure_view(stroke=None)
+    )
+
+
+def show_lap_chart(table: pd.DataFrame, color_of: dict[str, str], mode: str):
+    """The chart, plus its table twin for anyone who prefers numbers (or can't tell the colours apart)."""
+    st.altair_chart(lap_time_chart(table, color_of, mode), width="stretch")
+    with st.expander("Table view"):
+        st.dataframe(table[["Driver", "Lap", "Lap time", "Compound"]], width="stretch", hide_index=True)
+
+
 st.title("🏎️ Lap & Sector Analysis")
 
-fastf1.plotting.setup_mpl(
-    mpl_timedelta_support=True,
-    color_scheme='fastf1'
+# --- sidebar: season, track ---------------------------------------------------------
+
+try:
+    seasons = fetch_seasons()
+except requests.RequestException as err:
+    show_error(err)
+    st.stop()
+
+if not seasons:
+    st.info("No race results are loaded yet. Load a season into the database first.")
+    st.stop()
+
+season = st.sidebar.selectbox("Season", options=seasons)  # newest first
+
+try:
+    races = fetch_races(season)
+except requests.RequestException as err:
+    show_error(err)
+    st.stop()
+
+# Only races whose laps are in the database can be analysed.
+races_with_laps = [race for race in races if race["has_laps"]]
+if not races_with_laps:
+    st.info(f"No lap data has been loaded for {season} yet.")
+    st.stop()
+
+race_labels = {race["round_num"]: f"{race['round_num']}. {race['race_name']}" for race in races_with_laps}
+round_num = st.sidebar.selectbox("Track", options=list(race_labels), format_func=race_labels.get,
+                                 index=len(race_labels) - 1)  # the latest race
+if len(races_with_laps) < len(races):
+    st.sidebar.caption("Races without lap data are not listed.")
+
+try:
+    laps = fetch_laps(season, round_num)
+except requests.RequestException as err:
+    show_error(err)
+    st.stop()
+
+# --- sidebar: drivers and laps -------------------------------------------------------
+
+drivers_by_ref = {driver["driver_ref"]: driver for driver in laps["drivers"]}  # finishing order
+# Streamlit gives a picker a fresh state when its options or default change. Another race
+# usually has a different finishing order, so it starts again from the defaults (the top
+# two finishers, no laps picked).
+selected_refs = st.sidebar.multiselect(
+    "Drivers",
+    options=list(drivers_by_ref),
+    format_func=lambda ref: driver_label(drivers_by_ref[ref]),
+    default=list(drivers_by_ref)[:2],
+    max_selections=MAX_DRIVERS,
+    help=f"Up to {MAX_DRIVERS} drivers, so every line has its own colour.",
+)
+selected_laps = st.sidebar.multiselect(
+    "Laps (for the Specific laps chart)",
+    options=list(range(1, laps["total_laps"] + 1)),
 )
 
+st.caption(f"{laps['race_name']} {season}")
 
-season = st.sidebar.selectbox("Season", get_available_seasons(),
-                              index=len(get_available_seasons()) - 1)
+if not selected_refs:
+    st.info("Pick one or more drivers in the sidebar.")
+    st.stop()
 
-schedule = get_season_schedule(season)
+# A driver keeps his colour, whatever else is added or removed.
+st.session_state["driver_slots"] = assign_slots(selected_refs, st.session_state.get("driver_slots", {}))
+mode = theme_mode()
+color_of = {short_name(drivers_by_ref[ref]): SERIES_COLORS[mode][st.session_state["driver_slots"][ref]]
+            for ref in selected_refs}
 
+selected = [drivers_by_ref[ref] for ref in selected_refs]
+tab_laps, tab_sectors = st.tabs(["Lap Analytics", "Sector Analytics"])
 
-event = schedule["EventName"].tolist()
+# --- tab 1: lap times ----------------------------------------------------------------
 
-selected_track = st.sidebar.selectbox("Track", event)
-
-
-# Get all laps for a single driver
-def get_driver_lap_time(session, driver):
-    return session.laps.pick_drivers(driver)
-
-
-if season >= 2018:
-
-    session = fastf1.get_session(season, selected_track, 'R')
-    session.load(laps=True, telemetry=True)
-
-    if session is None or session.laps.empty:
-        st.warning(
-            f"⚠️ No lap data available for {selected_track} {season}. There might be a future    session = load_session(season, selected_track)")
-
+with tab_laps:
+    st.subheader("Quick laps timeline")
+    st.caption("Quick laps are within 107% of the driver's own best, so most pit, safety-car and "
+               "opening laps drop out. Faster laps are higher up.")
+    quick = laps_table(selected, lambda lap: lap["is_quick"])
+    if quick.empty:
+        st.info("None of the selected drivers has a quick lap.")
     else:
-        driver_list = session.results['Abbreviation'].tolist()
+        show_lap_chart(quick, color_of, mode)
 
-        laps_list = session.laps
+    st.subheader("Specific laps")
+    if not selected_laps:
+        st.caption("Pick one or more laps in the sidebar to compare them.")
+    else:
+        wanted = set(selected_laps)
+        specific = laps_table(selected, lambda lap: lap["lap_number"] in wanted)
+        if specific.empty:
+            st.info("The selected drivers have no recorded time for those laps.")
+        else:
+            show_lap_chart(specific, color_of, mode)
 
-        tab1, tab2 = st.tabs(["Lap Analytics", "Sector Analytics"])
+# --- tab 2: sectors ------------------------------------------------------------------
 
-        with tab1:
-            st.header("Lap Analytics")
-            selected_drivers = st.sidebar.multiselect(
-                "Select a driver",
-                options=driver_list,
+with tab_sectors:
+    try:
+        sectors = fetch_sectors(season, round_num)
+    except requests.RequestException as err:
+        show_error(err)
+        st.stop()
 
-            )
+    sectors_by_ref = {driver["driver_ref"]: driver for driver in sectors["drivers"]}
+    table_rows, missing = [], []
+    for ref in selected_refs:
+        driver = sectors_by_ref[ref]
+        best, ideal = driver["best_lap"], driver["ideal"]
+        if best is None:
+            missing.append(short_name(driver))
+            continue
+        table_rows.append({
+            "Driver": short_name(driver),
+            ("Actual Best Lap", "Sector 1"): format_sector(best["sector1_ms"]),
+            ("Actual Best Lap", "Sector 2"): format_sector(best["sector2_ms"]),
+            ("Actual Best Lap", "Sector 3"): format_sector(best["sector3_ms"]),
+            ("Theoretical Ideal", "Sector 1"): format_sector(ideal["sector1_ms"]),
+            ("Theoretical Ideal", "Sector 2"): format_sector(ideal["sector2_ms"]),
+            ("Theoretical Ideal", "Sector 3"): format_sector(ideal["sector3_ms"]),
+            ("Total Lap Time", "Time"): format_lap_time(best["lap_time_ms"]),
+        })
 
-            lap_numbers = laps_list['LapNumber'].astype(int).tolist()
+    if table_rows:
+        st.subheader("Sector Times Comparison")
+        sector_table = pd.DataFrame(table_rows).set_index("Driver")
+        sector_table.columns = pd.MultiIndex.from_tuples(sector_table.columns)
+        st.table(sector_table)
+        st.caption("Sector times are in seconds. Actual Best Lap is the driver's quickest lap "
+                   "and its sectors. Theoretical Ideal takes the best of each sector across all "
+                   "the driver's quick laps (faster than 107% of their best lap), so it can never "
+                   "be slower than the actual lap.")
+    else:
+        st.warning("No sector data is available for the selected drivers.")
 
-            selected_lap = st.sidebar.multiselect("One or more Laps", options=lap_numbers)
-
-            if st.button("Show drivers quicklaps"):
-                fig, ax = plt.subplots(figsize=(8, 5))
-                if selected_drivers:
-                    for driver in selected_drivers:
-                        driver_laps = session.laps.pick_drivers(driver).pick_quicklaps()
-                        driver_laps = driver_laps.reset_index()
-
-                        driver_laps["LapTimeSeconds"] = driver_laps["LapTime"].dt.total_seconds()
-
-                        style = plotting.get_driver_style(
-                            identifier=driver,
-                            style=['color', 'linestyle'],
-                            session=session
-                        )
-                        ax.plot(driver_laps['LapNumber'], driver_laps['LapTime'],
-                                **style, label=driver)
-
-                    ax.yaxis.set_major_formatter(FuncFormatter(racing_time_formatter))
-
-                    ax.set_title("Drivers' Quick Laps Timeline", fontsize=14, pad=15)
-                    ax.set_xlabel("Lap Number", fontsize=11)
-                    ax.set_ylabel("Lap Time (MM:SS.mmm)", fontsize=11)
-                    ax.invert_yaxis()
-                    ax.grid(axis='x', linestyle='--', alpha=0.4)
-                    ax.spines['top'].set_visible(False)
-                    ax.spines['right'].set_visible(False)
-                    ax.legend(frameon=False, loc='best')
-
-                    st.pyplot(fig)
-                    plt.close(fig)
-
-                elif not selected_drivers:
-                    st.warning("No driver selected yet.")
-            if st.button("Show specific laps"):
-                fig, ax = plt.subplots(figsize=(8, 5))
-                if selected_drivers and selected_lap:
-                    for driver in selected_drivers:
-
-                        driver_laps = session.laps.pick_drivers(driver).pick_laps(selected_lap)
-                        driver_laps = driver_laps.reset_index()
-
-                        driver_laps.pick_track_status()
-
-                        if driver_laps.empty:
-                            continue
-
-                        color_driver = fastf1.plotting.get_team_color(
-                            driver_laps['Team'].iloc[0], session)
-
-                        style = plotting.get_driver_style(
-                            identifier=driver,
-                            style=['color', 'linestyle'],
-                            session=session
-                        )
-
-                        ax.plot(driver_laps["LapNumber"], driver_laps['LapTime'],
-                                label=f"{driver} (Lap {selected_lap})", **style)
-
-                    ax.yaxis.set_major_formatter(FuncFormatter(racing_time_formatter))
-                    ax.set_title("Drivers' Specific Laps Times", fontsize=14, pad=15)
-                    ax.set_xlabel("Lap Number", fontsize=11)
-                    ax.set_ylabel("Lap Time (MM:SS.mmm)", fontsize=11)
-                    ax.invert_yaxis()
-                    ax.grid(axis='x', linestyle='--', alpha=0.4)
-                    ax.legend(frameon=False, loc='best')
-                    ax.spines['top'].set_visible(False)
-                    ax.spines['right'].set_visible(False)
-                    st.pyplot(fig)
-                    plt.close(fig)
-
-                elif not selected_drivers:
-                    st.warning("No drivers selected yet.")
-                elif not selected_lap:
-                    st.warning("No laps selected yet.")
-
-        with tab2:
-            # fig, ax = plt.subplots(figsize=(8, 5))
-            if st.button("Show Sector Times"):
-                if selected_drivers:
-                    all_sectors_data = []
-                    missing_drivers = []  # Track drivers with DNS/DNF/No Telemetry
-                    for driver in selected_drivers:
-
-                        try:
-                            laps = session.laps.pick_drivers(driver)
-
-                            laps = laps.dropna(subset=['Sector1Time', 'Sector2Time', 'Sector3Time'])
-
-                            if laps.empty:
-                                # Track drivers with DNS/DNF/No Telemetry
-                                missing_drivers.append(driver)
-                                continue
-
-                            laps["Sector1Time(s)"] = laps["Sector1Time"].dt.total_seconds()
-                            laps["Sector2Time(s)"] = laps["Sector2Time"].dt.total_seconds()
-                            laps["Sector3Time(s)"] = laps["Sector3Time"].dt.total_seconds()
-                            laps["LapTime"] = laps["LapTime"].dt.total_seconds()
-
-                            ideal_lap = laps.pick_quicklaps()
-                            if ideal_lap.empty:
-                                missing_drivers.append(driver)
-                                continue
-
-                            # --- Calculate Theoretical Ideal Sectors ---
-                            ideal_s1 = ideal_lap["Sector1Time(s)"].min()
-                            ideal_s2 = ideal_lap["Sector2Time(s)"].min()
-                            ideal_s3 = ideal_lap["Sector3Time(s)"].min()
-
-                            # --- Calculate Actual Best Lap Sectors ---
-                            fastest_lap = laps.pick_fastest()
-
-                            if fastest_lap.empty:
-                                missing_drivers.append(driver)
-                                continue
-
-                            actual_s1 = fastest_lap["Sector1Time(s)"].item()
-                            actual_s2 = fastest_lap["Sector2Time(s)"].item()
-                            actual_s3 = fastest_lap["Sector3Time(s)"].item()
-
-                            # --- Total Lap Time ---
-                            total_lap_time = laps["LapTime"].min()
-
-                            print(total_lap_time)
-                            all_sectors_data.append({
-                                "Driver": driver,
-                                ("Actual Best Lap", "Sector 1"): actual_s1,
-                                ("Actual Best Lap", "Sector 2"): actual_s2,
-                                ("Actual Best Lap", "Sector 3"): actual_s3,
-                                ("Theoretical Ideal", "Sector 1"): ideal_s1,
-                                ("Theoretical Ideal", "Sector 2"): ideal_s2,
-                                ("Theoretical Ideal", "Sector 3"): ideal_s3,
-                                ("Total Lap Time", "Time"): total_lap_time
-
-
-                            })
-                        except Exception as e:
-                            print(f"Error processing driver {driver}: {e}")
-                            missing_drivers.append(driver)
-                            continue
-
-                    if all_sectors_data:
-
-                        sectors_df = pd.DataFrame(all_sectors_data)
-                        sectors_df.set_index("Driver", inplace=True)
-                        sectors_df.columns = pd.MultiIndex.from_tuples(sectors_df.columns)
-                        st.subheader("Sector Times Comparison")
-
-                        st.table(sectors_df, height="content")
-                    else:
-                        st.warning("No data available for the selected drivers.")
-
-                    if missing_drivers:
-                        drivers_str = ",".join(missing_drivers)
-                        st.warning(
-                            f"⚠️ No lap telemetry found for: **{drivers_str}**. They may have DNF'd, DNS'd, or lacked timing data.")
-
-     #   with tab3:
-     #       pass
-            # if selected_drivers:
-                # fig, ax = plt.subplots(figsize=(12, 6))
-                # for driver in selected_drivers:
-                    # driver_laps = session.laps.pick_drivers(driver)
-                    # driver_laps['LapTimeSeconds'] = driver_laps['LapTime']
-                    # in_laps = driver_laps[~driver_laps["PitInTime"].isna()]
-                    # out_laps = driver_laps[~driver_laps["PitOutTime"].isna()]
-
-                    # in_laps["PitInTime"] = in_laps["PitInTime"].dt.total_seconds()
-                    # out_laps["PitOutTime"] = out_laps["PitOutTime"].dt.total_seconds()
-
-                    # normal_laps = driver_laps[driver_laps['PitInTime'].isna() & driver_laps['PitOutTime'].isna()]
-                    # Plot the continuous baseline race stint trend line
-                   # ax.plot(driver_laps['LapNumber'], driver_laps['LapTimeSeconds'], color='white', alpha=0.3, linestyle='--')
-
-                  #  ax.scatter(normal_laps['LapNumber'], normal_laps['LapTimeSeconds'], color='cyan', label='Normal Laps', s=30)
-                 #   ax.scatter(in_laps['LapNumber'], in_laps['LapTimeSeconds'], color='red', marker='v', label='In-Lap (Pitting In)', s=80)
-               #     ax.scatter(out_laps['LapNumber'], out_laps['LapTimeSeconds'], color='lime', marker='^', label='Out-Lap (Pitting Out)', s=80)
-                # ax.set_title(f"{session.event['EventName']} 2024 - {driver} Pit Stop & Lap Evaluation")
-             #   ax.set_xlabel("Lap Number")
-              #  ax.set_ylabel("Lap Time (Seconds)")
-             #   ax.legend()
-             #   ax.grid(True, alpha=0.2)
-#
-              #  plt.show()
-
-else:
-    st.warning(
-        f"Telemetry and detailed lap data are only available from 2018 onwards. Showing historical database results for {season}.")
-
-    tab4, tab5 = st.tabs(["Race Results", "Season Standings"])
-
-    with tab3:
-        pass
-
-    with tab4:
-        pass
+    if missing:
+        st.warning(f"No sector times found for: **{', '.join(missing)}**. They may have "
+                   "retired early, or the timing data had gaps.")

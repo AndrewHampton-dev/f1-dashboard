@@ -1,4 +1,4 @@
-from sqlalchemy import Integer, String, MetaData, Table, ForeignKey, Float, UniqueConstraint, Date
+from sqlalchemy import Integer, String, MetaData, Table, ForeignKey, Float, UniqueConstraint, Date, Boolean
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from typing import Optional, List
 from backend.database import Base
@@ -58,6 +58,7 @@ class SessionResult(Base):
     position_finished: Mapped[Optional[int]] = mapped_column(Integer)
     points_scored: Mapped[Float] = mapped_column(Float, default=0.0)
     status: Mapped[str] = mapped_column(String)
+    classified_position: Mapped[Optional[str]] = mapped_column(String)
     session_type: Mapped[str] = mapped_column(String, nullable=False)
 
     driver: Mapped["Driver"] = relationship("Driver", back_populates="results")
@@ -81,6 +82,13 @@ class LapSummary(Base):
     sector2_time_ms: Mapped[Optional[float]] = mapped_column(Float)
     sector3_time_ms: Mapped[Optional[float]] = mapped_column(Float)
     tire_compound:   Mapped[Optional[str]] = mapped_column(String)
+
+    stint:           Mapped[Optional[int]] = mapped_column(Integer)
+
+    tire_life:       Mapped[Optional[int]] = mapped_column(Integer)
+    fresh_tire:      Mapped[Optional[bool]] = mapped_column(Boolean)
+    pit_in_time_ms:  Mapped[Optional[float]] = mapped_column(Float)
+    pit_out_time_ms: Mapped[Optional[float]] = mapped_column(Float)
 
     session_type: Mapped[str] = mapped_column(String, nullable=False)
     driver: Mapped["Driver"] = relationship("Driver", back_populates="laps")

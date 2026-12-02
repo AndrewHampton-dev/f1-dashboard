@@ -1,0 +1,113 @@
+# The whole dashboard in one command:
+#
+#     docker compose up --build
+#
+# then open http://localhost:8501 (the dashboard) or http://localhost:8000/docs (the API).
+#
+# Start-up order is enforced: db is healthy -> migrate runs "alembic upgrade head" -> api starts
+# -> frontend starts. The database is empty the first time; load data with the ingest service:
+#
+#     docker compose run --rm ingest backend.load_schedule 2026
+#     docker compose run --rm ingest backend.ingest_race 2026 1
+#
+# Data lives in the pgdata volume and survives "docker compose down". Add -v to wipe it.
+#
+# Your own copy of the data can be moved in with pg_dump and pg_restore, see the README.
+
+name: f1-dashboard
+
+x-app: &app
+  build: .
+  image: f1-dashboard:local
+  environment:
+    DATABASE_URL: postgresql://${POSTGRES_USER:-f1}:${POSTGRES_PASSWORD:-f1_dev_password}@db:5432/${POSTGRES_DB:-f1}
+    API_URL: http://api:8000
+
+services:
+  db:
+    # Keep this the same major version as the Postgres on your own computer: pg_restore
+    # cannot read a dump made by a newer pg_dump.
+    image: postgres:18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-f1}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-f1_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-f1}
+    volumes:
+      # Postgres 18+ images keep their data under /var/lib/postgresql/18/docker,
+      # so the volume is mounted one level higher than it was for 16 and earlier.
+      - pgdata:/var/lib/postgresql
+    ports:
+      # Only reachable from this computer, and on 5433 so it does not clash with a local Postgres.
+      - "127.0.0.1:5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    <<: *app
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *app
+    command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  frontend:
+    <<: *app
+    command:
+      - python
+      - -m
+      - streamlit
+      - run
+      - frontend/Home.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+      - --browser.gatherUsageStats=false
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # Not started by "docker compose up". Run it on demand:
+  #     docker compose run --rm ingest backend.ingest_race 2026 1
+  ingest:
+    <<: *app
+    profiles: ["ingest"]
+    entrypoint: ["python", "-m"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - fastf1cache:/app/fastf1_cache
+
+volumes:
+  pgdata:
+  fastf1cache:
