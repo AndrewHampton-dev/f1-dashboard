@@ -78,8 +78,8 @@ pip install -r requirements.txt
 # 2. Configure environmen
 # create.env
 # .env needs:
-#   DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/f1_db
-#   TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/f1_test
+#   DATABASE_URL=postgresql+psycopg2://user:pass@localhost:5432/f1_db
+#   TEST_DATABASE_URL=postgresql+psycopg2://user:pass@localhost:5432/f1_test
 
 # 3. Create schema
 alembic upgrade head
