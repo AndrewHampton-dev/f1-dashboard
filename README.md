@@ -16,7 +16,7 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 - **Tire & Pit Strategy** — tyre strategy, tyre life and pit stop duration for a race
 
 ![Home page](docs/images/home.png)
-![Head-to-head](docs/images/h2h.png)
+![Head-to-head](docs/images/strategy.png)
 
 
 ## 🛠️ Tech Stack
