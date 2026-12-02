@@ -187,4 +187,3 @@ All race data comes from [FastF1](https://github.com/theOehrly/Fast-F1), an unof
 ## 📜 License
 
 MIT (see LICENSE)
-
