@@ -95,7 +95,7 @@ docker compose up --build
 The database starts empty. Load data into it with the `ingest` service:
 
 ```PowerShell
-docker compose run --rm ingest backend.load_schedule 2026
+docker compose run --rm ingest backend.Load_Schedule 2026
 docker compose run --rm ingest backend.ingest_race 2026 1
 ```
 
