@@ -13,7 +13,7 @@ API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
 def api_get(path: str, **params):
-    response = requests.get(f"{API_URL}{path}", params=params, timeout=10)
+    response = requests.get(f"{API_URL}{path}", params=params, timeout=60)
     response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
     return response.json()
 
@@ -91,7 +91,8 @@ SERIES_COLORS = {
     "light": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
     "dark": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
 }
-MAX_DRIVERS = len(SERIES_COLORS["light"])  # a ninth line would need a colour that looks like another
+# a ninth line would need a colour that looks like another
+MAX_DRIVERS = len(SERIES_COLORS["light"])
 CHART_INK = {  # axis text, gridlines and the hover line
     "light": {"text": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2"},
     "dark": {"text": "#9c9c9c", "grid": "#303030", "axis": "#474747"},
@@ -201,7 +202,8 @@ def show_lap_chart(table: pd.DataFrame, color_of: dict[str, str], mode: str):
     """The chart, plus its table twin for anyone who prefers numbers (or can't tell the colours apart)."""
     st.altair_chart(lap_time_chart(table, color_of, mode), width="stretch")
     with st.expander("Table view"):
-        st.dataframe(table[["Driver", "Lap", "Lap time", "Compound"]], width="stretch", hide_index=True)
+        st.dataframe(table[["Driver", "Lap", "Lap time", "Compound"]],
+                     width="stretch", hide_index=True)
 
 
 st.title("🏎️ Lap & Sector Analysis")
@@ -232,7 +234,8 @@ if not races_with_laps:
     st.info(f"No lap data has been loaded for {season} yet.")
     st.stop()
 
-race_labels = {race["round_num"]: f"{race['round_num']}. {race['race_name']}" for race in races_with_laps}
+race_labels = {race["round_num"]
+    : f"{race['round_num']}. {race['race_name']}" for race in races_with_laps}
 round_num = st.sidebar.selectbox("Track", options=list(race_labels), format_func=race_labels.get,
                                  index=len(race_labels) - 1)  # the latest race
 if len(races_with_laps) < len(races):
@@ -270,7 +273,8 @@ if not selected_refs:
     st.stop()
 
 # A driver keeps his colour, whatever else is added or removed.
-st.session_state["driver_slots"] = assign_slots(selected_refs, st.session_state.get("driver_slots", {}))
+st.session_state["driver_slots"] = assign_slots(
+    selected_refs, st.session_state.get("driver_slots", {}))
 mode = theme_mode()
 color_of = {short_name(drivers_by_ref[ref]): SERIES_COLORS[mode][st.session_state["driver_slots"][ref]]
             for ref in selected_refs}

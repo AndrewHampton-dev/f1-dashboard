@@ -12,7 +12,7 @@ API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
 def api_get(path: str, **params):
-    response = requests.get(f"{API_URL}{path}", params=params, timeout=10)
+    response = requests.get(f"{API_URL}{path}", params=params, timeout=60)
     response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
     return response.json()
 
