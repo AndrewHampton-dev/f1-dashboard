@@ -95,7 +95,7 @@ docker compose up --build
 The database starts empty. Load data into it with the `ingest` service:
 
 ```PowerShell
-docker compose run --rm ingest backend.load_schedule 2026
+docker compose run --rm ingest backend.Load_Schedule 2026
 docker compose run --rm ingest backend.ingest_race 2026 1
 ```
 
@@ -128,7 +128,7 @@ pip install -r requirements-dev.txt
 alembic upgrade head
 
 # 4. Load data (adjust the season, and the round range, as needed)
-python -m backend.load_schedule 2026
+python -m backend.Load_Schedule 2026
 1..23 | ForEach-Object { python -m backend.ingest_race 2026 $_ }
 
 # 5. Run the API (docs at http://localhost:8000/docs)
