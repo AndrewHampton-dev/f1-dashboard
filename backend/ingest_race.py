@@ -9,12 +9,16 @@ with its session_type and rows are matched on (driver, race, session_type).
 
 Safe to re-run: existing rows are updated in place.
 """
+
 import os
 import sys
 
+import functools
 import fastf1 as ff1
+from fastf1.ergast import Ergast
 import pandas as pd
 from fastf1.exceptions import DataNotLoadedError
+from datetime import datetime, date, timezone
 
 from backend.Common import bulk_upsert, to_int, to_ms
 from backend.database import SessionLocal
@@ -28,6 +32,28 @@ ff1.Cache.configure(cache_dir='fastf1_cache')  # enable_cache() is deprecated
 SESSION_TYPES = {"Q": "Qualifying", "S": "Sprint", "R": "Race"}
 LAP_SESSION_TYPES = ("Race", "Sprint")  # laps are only kept for these
 LAP_BATCH = 5000
+
+
+# Fallback for brand-new rookies or FP1-only drivers not yet indexed in Ergast
+DRIVER_NATIONALITIES = {
+    "NOR": "British", "PIA": "Australian", "VER": "Dutch", "RUS": "British",
+    "TSU": "Japanese", "ALB": "Thai", "LEC": "Monegasque", "HAM": "British",
+    "GAS": "French", "SAI": "Spanish", "HAD": "French", "ALO": "Spanish",
+    "STR": "Canadian", "DOO": "Australian", "BOR": "Brazilian", "ANT": "Italian",
+    "HUL": "German", "LAW": "New Zealander", "OCO": "French", "BEA": "British",
+    "COL": "Argentine", "LIN": "British", "PER": "Mexican", "BOT": "Finnish",
+    "HIR": "Japanese", "CAM": "Brazilian",
+}
+
+# Maps ISO-3 CountryCode from session.results if Ergast fails
+COUNTRY_CODE_TO_NATIONALITY = {
+    "GBR": "British", "AUS": "Australian", "NED": "Dutch", "JPN": "Japanese",
+    "THA": "Thai", "MON": "Monegasque", "FRA": "French", "ESP": "Spanish",
+    "CAN": "Canadian", "BRA": "Brazilian", "ITA": "Italian", "GER": "German",
+    "NZL": "New Zealander", "ARG": "Argentine", "MEX": "Mexican", "FIN": "Finnish",
+    "USA": "American", "CHN": "Chinese", "DEN": "Danish", "SWE": "Swedish",
+    "AUT": "Austrian", "BEL": "Belgian", "SUI": "Swiss", "IND": "Indian",
+}
 
 
 def _check_session_type(session_type):
@@ -75,16 +101,57 @@ def _clean_bool(value):
     return bool(value)
 
 
+def _infer_season(results_df) -> int:
+    """Extract the season year from FastF1's SessionResults parent session,
+    falling back to the current UTC year if passed a plain DataFrame."""
+    session = getattr(results_df, "session", None)
+    if session is not None:
+        event_date = getattr(session, "event", {}).get("EventDate")
+        if event_date is not None and not pd.isna(event_date):
+            return int(event_date.year)
+    return datetime.now(timezone.utc).year
+
+
+@functools.lru_cache(maxsize=None)
+def _fetch_ergast_nationalities(season: int) -> dict[str, str]:
+    """Fetch {driverId: driverNationality} for a given season from Ergast/Jolpica."""
+    try:
+        ergast = Ergast()
+        drivers_df = ergast.get_driver_info(season=season)
+        if drivers_df is not None and not drivers_df.empty:
+            return dict(zip(drivers_df["driverId"], drivers_df["driverNationality"]))
+    except Exception as exc:
+        print(f"Warning: could not fetch Ergast driver info for {season}: {exc}")
+    return {}
+
+
+def _resolve_nationality(row, ergast_map: dict[str, str]) -> str:
+    """Resolve nationality via Ergast -> CountryCode -> static code map -> ''."""
+    driver_ref = _clean_driver_ref(row.DriverId)
+    if driver_ref and driver_ref in ergast_map:
+        return ergast_map[driver_ref]
+
+    country_code = getattr(row, "CountryCode", None)
+    if country_code and not pd.isna(country_code):
+        code_clean = str(country_code).strip().upper()
+        if code_clean in COUNTRY_CODE_TO_NATIONALITY:
+            return COUNTRY_CODE_TO_NATIONALITY[code_clean]
+
+    return DRIVER_NATIONALITIES.get(row.Abbreviation, "")
+
+
 def upsert_drivers_and_teams(db, results_df):
     driver_ids, team_ids = {}, {}
+    season = _infer_season(results_df)
+    ergast_map = _fetch_ergast_nationalities(season)
 
     for row in results_df.itertuples():
         driver_ref = _clean_driver_ref(row.DriverId)
+        nationality = _resolve_nationality(row, ergast_map)
+
         if driver_ref is not None:
             driver = db.query(Driver).filter_by(driver_ref=driver_ref).one_or_none()
         else:
-            # No usable id for this row. The 3-letter code is unique too, so use it
-            # to find a driver we already stored.
             driver = db.query(Driver).filter_by(code=row.Abbreviation).one_or_none()
             if driver is None:
                 raise ValueError(
@@ -93,20 +160,23 @@ def upsert_drivers_and_teams(db, results_df):
                     f"where the id is present first, or add the driver to dim_drivers by hand.")
             print(f"Warning: no driver id for {row.FullName} ({row.Abbreviation}); "
                   f"using the stored driver with that code")
+
         if driver is None:
             driver = Driver(
-
                 driver_ref=driver_ref,
                 code=row.Abbreviation,
                 number=to_int(row.DriverNumber),
                 full_name=row.FullName,
-                nationality="",
+                nationality=nationality,
             )
             db.add(driver)
             db.flush()
         else:
             driver.number = to_int(row.DriverNumber)
             driver.full_name = row.FullName
+            if not driver.nationality and nationality:
+                driver.nationality = nationality
+
         driver_ids[row.Abbreviation] = driver.id
 
         if row.TeamName not in team_ids:
