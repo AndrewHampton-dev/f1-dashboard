@@ -40,9 +40,11 @@ def show_error(err: requests.RequestException):
                 detail = "Nothing found."
             st.info(detail)
         else:
-            st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
+            st.error(
+                f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
     else:
-        st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
+        st.error(
+            f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
 
 
 def driver_labels(drivers: list[dict]) -> dict[str, str]:
@@ -117,7 +119,7 @@ def show_seasons(name: str, seasons: list[dict]):
         for index, (column, row) in enumerate(zip(st.columns(len(seasons)), seasons)):
             delta = change_text(first[key], row[key], kind) if index else None
             column.metric(label, format_value(row[key], kind), delta=delta,
-                          delta_color = DELTA_COLOR[better], help = help_text)
+                          delta_color=DELTA_COLOR[better], help=help_text)
 
 
 st.title("🏎️ Season Comparison Statistics")

@@ -43,9 +43,11 @@ def stop_with_error(err: requests.RequestException, not_found_message: str | Non
                 detail = "Nothing found."
             st.info(not_found_message or detail)
         else:
-            st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
+            st.error(
+                f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
     else:
-        st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
+        st.error(
+            f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
     st.stop()
 
 
