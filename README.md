@@ -7,7 +7,8 @@ An interactive Formula 1 statistics dashboard built with Python, PostgreSQL, Fas
 Built as a personal portfolio project to demonstrate end-to-end data engineering and analytics skills: data ingestion, relational modelling, tested query layers, CI, and dashboard design.
 
 **🚀 [Live demo](https://formula1-stats-dashboard.streamlit.app/)** — hosted on free tiers (Streamlit Community Cloud, Render, Neon), so the first visit after a some time have passed, can take up to a minute while the API wakes up.
-**(https://f1-dashboard-h1fl.onrender.com/docs)**
+
+**(https://f1-dashboard-h1fl.onrender.com/docs)** The FastAPI Swagger page. So, one can click through the API without reading code.
 ## ✨ Features
 
 - **Home** — championship standings (drivers & constructors), leader gaps, races remaining
