@@ -8,7 +8,7 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 
 **🚀 [Live demo](https://formula1-stats-dashboard.streamlit.app/)** — hosted on free tiers (Streamlit Community Cloud, Render, Neon), so the first visit after a some time have passed, can take up to a minute while the API wakes up.
 
-**[FastAPI Swagger page](https://f1-dashboard-h1fl.onrender.com/docs)** — try every endpoint in the browser.
+**[FastAPI Swagger page](https://f1-dashboard-h1fl.onrender.com/health)** — try every endpoint in the browser.
 ## ✨ Features
 
 - **Home** — championship standings (drivers & constructors), leader gaps, races remaining
@@ -18,7 +18,7 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 - **Season Comparison** — one driver's seasons side by side, with the change between them
 - **Tire & Pit Strategy** — tyre strategy, tyre life and pit stop duration for a race
 
-[![Home page](docs/images/home.png)](https://YOUR-STREAMLIT-URL)
+[![Home page](docs/images/home.png)](https://formula1-stats-dashboard.streamlit.app/)
 ![Head-to-head](docs/images/strategy.png)
 
 
