@@ -11,7 +11,7 @@ API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
 def api_get(path: str, **params):
-    response = requests.get(f"{API_URL}{path}", params=params, timeout=60)
+    response = requests.get(f"{API_URL}{path}", params=params, timeout=90)
     response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
     return response.json()
 
@@ -40,11 +40,9 @@ def show_error(err: requests.RequestException):
                 detail = "Nothing found."
             st.info(detail)
         else:
-            st.error(f"The API returned an error ({err.response.status_code}). "
-                     "Check the terminal running uvicorn for the traceback.")
+            st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
     else:
-        st.error(f"Can't reach the API at {API_URL}. "
-                 "Start it with:  uvicorn backend.main:app --reload")
+        st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
 
 
 def driver_labels(drivers: list[dict]) -> dict[str, str]:
@@ -80,6 +78,8 @@ STATS = [
      "This is the starting grid, not the qualifying result."),
     ("Avg Finish", "avg_finish", "average", "lower",
      "Average finishing position, classified finishes only."),
+
+
 ]
 DELTA_COLOR = {"higher": "normal", "lower": "inverse", None: "off"}
 
@@ -117,7 +117,7 @@ def show_seasons(name: str, seasons: list[dict]):
         for index, (column, row) in enumerate(zip(st.columns(len(seasons)), seasons)):
             delta = change_text(first[key], row[key], kind) if index else None
             column.metric(label, format_value(row[key], kind), delta=delta,
-                          delta_color=DELTA_COLOR[better], help=help_text)
+                          delta_color = DELTA_COLOR[better], help = help_text)
 
 
 st.title("🏎️ Season Comparison Statistics")

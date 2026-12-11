@@ -12,7 +12,7 @@ API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
 def api_get(path: str, **params):
-    response = requests.get(f"{API_URL}{path}", params=params, timeout=60)
+    response = requests.get(f"{API_URL}{path}", params=params, timeout=90)
     response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
     return response.json()
 
@@ -63,11 +63,9 @@ def show_error(err: requests.RequestException, not_found_message: str | None = N
                 detail = "Nothing found."
             st.info(not_found_message or detail)
         else:
-            st.error(f"The API returned an error ({err.response.status_code}). "
-                     "Check the terminal running uvicorn for the traceback.")
+            st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
     else:
-        st.error(f"Can't reach the API at {API_URL}. "
-                 "Start it with:  uvicorn backend.main:app --reload")
+        st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
 
 
 def one_decimal(value):

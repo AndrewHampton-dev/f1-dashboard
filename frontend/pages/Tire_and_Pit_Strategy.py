@@ -13,7 +13,7 @@ API_URL = os.getenv("API_URL", "http://127.0.0.1:8000")
 
 
 def api_get(path: str, **params):
-    response = requests.get(f"{API_URL}{path}", params=params, timeout=60)
+    response = requests.get(f"{API_URL}{path}", params=params, timeout=90)
     response.raise_for_status()  # turns a 404 or 500 into requests.HTTPError
     return response.json()
 
@@ -47,11 +47,9 @@ def show_error(err: requests.RequestException):
                 detail = "Nothing found."
             st.info(detail)
         else:
-            st.error(f"The API returned an error ({err.response.status_code}). "
-                     "Check the terminal running uvicorn for the traceback.")
+            st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
     else:
-        st.error(f"Can't reach the API at {API_URL}. "
-                 "Start it with:  uvicorn backend.main:app --reload")
+        st.error(f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}."))
 
 
 def driver_label(driver: dict) -> str:
@@ -76,7 +74,8 @@ COMPOUND_COLORS = {"SOFT": "#e8002d", "MEDIUM": "#ffd12e", "HARD": "#f0f0ec",
                    "INTERMEDIATE": "#43b02a", "WET": "#0067ad", "UNKNOWN": "#9a9a9a"}
 COMPOUND_INK = {"SOFT": "#ffffff", "MEDIUM": "#1a1a1a", "HARD": "#1a1a1a",
                 "INTERMEDIATE": "#1a1a1a", "WET": "#ffffff", "UNKNOWN": "#1a1a1a"}
-COMPOUND_LETTER = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W", "UNKNOWN": "?"}
+COMPOUND_LETTER = {"SOFT": "S", "MEDIUM": "M", "HARD": "H",
+                   "INTERMEDIATE": "I", "WET": "W", "UNKNOWN": "?"}
 BAR_EDGE = {"light": "#222222", "dark": "#0e1117"}  # the line between neighbouring stints
 
 # Eight line colours in a fixed order (light and dark versions of the same eight hues).
@@ -157,7 +156,8 @@ def strategy_chart(table: pd.DataFrame, names: list[str], total_laps: int, mode:
     bars = alt.Chart(table).mark_bar(size=22, stroke=BAR_EDGE[mode], strokeWidth=1.5).encode(
         x=x, x2="End:Q", y=y,
         color=alt.Color("Compound:N", title=None, sort=present,
-                        scale=alt.Scale(domain=present, range=[COMPOUND_COLORS[c] for c in present]),
+                        scale=alt.Scale(domain=present, range=[
+                                        COMPOUND_COLORS[c] for c in present]),
                         legend=alt.Legend(orient="top")),
         tooltip=["Driver", "Stint", "Compound", "Lap range", "Laps", "Tyre life", "Set"],
     )
@@ -290,7 +290,7 @@ if not races_with_laps:
     st.info(f"No lap data has been loaded for {season} yet.")
     st.stop()
 
-race_labels = {race["round_num"]: f"{race['round_num']}. {race['race_name']}" for race in races_with_laps}
+race_labels = {race["round_num"]               : f"{race['round_num']}. {race['race_name']}" for race in races_with_laps}
 round_num = st.sidebar.selectbox("Track", options=list(race_labels), format_func=race_labels.get,
                                  index=len(race_labels) - 1)  # the latest race
 if len(races_with_laps) < len(races):
@@ -372,7 +372,8 @@ with tab_pits:
     else:
         st.caption("Pit lane time is the whole time between entering and leaving the pit lane, "
                    "not only the seconds the car is stationary.")
-        hide_long = st.checkbox(f"Hide stops over {LONG_STOP_SECONDS} s (red flags, repairs)", value=True)
+        hide_long = st.checkbox(
+            f"Hide stops over {LONG_STOP_SECONDS} s (red flags, repairs)", value=True)
         timed = stops[stops["Seconds"].notna()]
         shown = timed[timed["Seconds"] <= LONG_STOP_SECONDS] if hide_long else timed
         hidden = len(timed) - len(shown)
