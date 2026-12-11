@@ -18,7 +18,7 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 - **Season Comparison** — one driver's seasons side by side, with the change between them
 - **Tire & Pit Strategy** — tyre strategy, tyre life and pit stop duration for a race
 
-[![Home page](docs/images/home.png)](https://YOUR-STREAMLIT-URL)
+[![Home page](docs/images/home.png)](https://formula1-stats-dashboard.streamlit.app/)
 ![Head-to-head](docs/images/strategy.png)
 
 
