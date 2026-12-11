@@ -6,6 +6,9 @@ An interactive Formula 1 statistics dashboard built with Python, PostgreSQL, Fas
 
 Built as a personal portfolio project to demonstrate end-to-end data engineering and analytics skills: data ingestion, relational modelling, tested query layers, CI, and dashboard design.
 
+**🚀 [Live demo](https://formula1-stats-dashboard.streamlit.app/)** — hosted on free tiers (Streamlit Community Cloud, Render, Neon), so the first visit after a some time have passed, can take up to a minute while the API wakes up.
+
+**[FastAPI Swagger page](https://f1-dashboard-h1fl.onrender.com/docs)** — try every endpoint in the browser.
 ## ✨ Features
 
 - **Home** — championship standings (drivers & constructors), leader gaps, races remaining
@@ -15,7 +18,7 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 - **Season Comparison** — one driver's seasons side by side, with the change between them
 - **Tire & Pit Strategy** — tyre strategy, tyre life and pit stop duration for a race
 
-![Home page](docs/images/home.png)
+[![Home page](docs/images/home.png)](https://YOUR-STREAMLIT-URL)
 ![Head-to-head](docs/images/strategy.png)
 
 
@@ -30,7 +33,7 @@ Built as a personal portfolio project to demonstrate end-to-end data engineering
 | Testing | pytest against a real PostgreSQL test database |
 | Packaging | Docker, Docker Compose |
 | CI | GitHub Actions |
-
+| Hosting | Neon (PostgreSQL), Render (API), Streamlit Community Cloud (dashboard) |
 ## 🏗️ Architecture
 
 ```mermaid
@@ -181,7 +184,7 @@ All race data comes from [FastF1](https://github.com/theOehrly/Fast-F1), an unof
 - [x] Streamlit pages read from the FastAPI layer instead of calling FastF1 directly
 - [x] Per-circuit driver history
 - [x] CI (GitHub Actions) and Docker Compose
-- [ ] Deploy (PostgreSQL + API + dashboard)
+- [x] Deploy (PostgreSQL + API + dashboard)
 - [ ] Tire degradation / undercut-overcut strategy analysis writeup
 
 ## 📜 License
