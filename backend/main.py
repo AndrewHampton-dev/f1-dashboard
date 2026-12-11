@@ -1,5 +1,6 @@
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy.orm import Session
+from backend.observability import RequestLogMiddleware, configure_logging, health_router
 
 from backend import (
     Driver_History,
@@ -25,6 +26,8 @@ from backend.schemas import (
 from backend.tire_schemas import RaceStrategy
 from backend.track_schemas import DriverTracks
 
+configure_logging()
+
 # `app` is the object the server runs. Start it from the project root with:
 #     uvicorn backend.main:app --reload
 # ("backend.main:app" = file backend/main.py, variable `app`. --reload restarts the
@@ -32,12 +35,16 @@ from backend.track_schemas import DriverTracks
 # Then open http://127.0.0.1:8000/docs to try the endpoint in your browser.
 app = FastAPI(title="F1 Stats API")
 
+app.add_middleware(RequestLogMiddleware)
+app.include_router(health_router)
 
 # @app.get(...)  -> this function answers GET requests to that URL.
 # {season}       -> a "path parameter": whatever is in that part of the URL is
 #                   passed to the function as the argument named `season`.
 # response_model -> what the endpoint is allowed to return. FastAPI checks the
 #                   return value against this and turns it into JSON.
+
+
 @app.get("/standings/{season}/drivers", response_model=list[DriverStandingRow])
 def driver_standings(season: int, db: Session = Depends(get_db)):
 
