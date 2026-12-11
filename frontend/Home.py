@@ -43,12 +43,12 @@ except requests.HTTPError as err:
     if err.response.status_code == 404:
         st.info(f"No standings for {season} yet. Pick another season in the sidebar.")
     else:
-        st.error(
-            f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
+        st.error("If you are running it locally, start it with:  uvicorn backend.main:app --reload. "
+                 "On the live demo, wait a minute and reload.")
     st.stop()
 except requests.RequestException:
-    st.error(
-        f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
+    st.error("If you are running it locally, start it with:  uvicorn backend.main:app --reload. "
+             "On the live demo, wait a minute and reload.")
     st.stop()
 
 # "%g" prints 25.0 as 25 and 12.5 as 12.5

@@ -52,11 +52,11 @@ def show_error(err: requests.RequestException):
                 detail = "Nothing found."
             st.info(detail)
         else:
-            st.error(
-                f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
+            st.error("If you are running it locally, start it with:  uvicorn backend.main:app --reload. "
+                     "On the live demo, wait a minute and reload.")
     else:
-        st.error(
-            f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
+        st.error("If you are running it locally, start it with:  uvicorn backend.main:app --reload. "
+                 "On the live demo, wait a minute and reload.")
 
 
 def driver_label(driver: dict) -> str:
@@ -234,7 +234,8 @@ if not races_with_laps:
     st.info(f"No lap data has been loaded for {season} yet.")
     st.stop()
 
-race_labels = {race["round_num"]               : f"{race['round_num']}. {race['race_name']}" for race in races_with_laps}
+race_labels = {race["round_num"]
+    : f"{race['round_num']}. {race['race_name']}" for race in races_with_laps}
 round_num = st.sidebar.selectbox("Track", options=list(race_labels), format_func=race_labels.get,
                                  index=len(race_labels) - 1)  # the latest race
 if len(races_with_laps) < len(races):

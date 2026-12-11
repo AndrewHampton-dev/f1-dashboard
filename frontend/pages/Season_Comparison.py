@@ -40,11 +40,11 @@ def show_error(err: requests.RequestException):
                 detail = "Nothing found."
             st.info(detail)
         else:
-            st.error(
-                f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
+            st.error("If you are running it locally, start it with:  uvicorn backend.main:app --reload. "
+                     "On the live demo, wait a minute and reload.")
     else:
-        st.error(
-            f"Reload in a few seconds. Reference: {err.response.headers.get('X-Request-ID', 'n/a')}.")
+        st.error("If you are running it locally, start it with:  uvicorn backend.main:app --reload. "
+                 "On the live demo, wait a minute and reload.")
 
 
 def driver_labels(drivers: list[dict]) -> dict[str, str]:
